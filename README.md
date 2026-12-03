@@ -1,87 +1,111 @@
-# EchoRec｜回声录
+<div align="center">
+  <h1>EchoRec · 回声录</h1>
+  <p><strong>只录声音，不留画面。</strong></p>
+  <p>一款轻量、简洁的 Android 内录工具，把设备正在播放的声音保存为音频文件。</p>
+  <p><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
+  <p>
+    <a href="https://github.com/XiaoyuZhuang/echorec-android/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoyuZhuang/echorec-android?display_name=tag&logo=github" alt="最新版本"></a>
+    <a href="https://img.shields.io/github/actions/workflow/status/XiaoyuZhuang/echorec-android/android.yml?branch=main&label=build&logo=githubactions"><img src="https://img.shields.io/github/actions/workflow/status/XiaoyuZhuang/echorec-android/android.yml?branch=main&label=build&logo=githubactions" alt="Main 构建状态"></a>
+    <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10+">
+    <img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+    <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  </p>
+</div>
 
-A lightweight Android app for recording device playback audio without capturing screen video.
+---
 
-EchoRec is designed for people who want to save the sound currently playing on their Android device—such as a livestream, lesson, game, or video—without creating a screen-recording video file.
+## 项目简介
 
-## Current version
+EchoRec（回声录）用于录制 Android 设备当前正在播放的声音，例如网课、直播、游戏或视频音频。
 
-- App version: **0.1.0**
-- Minimum Android version: **Android 10 (API 29)**
-- Language: Kotlin
-- UI: Jetpack Compose
-- Audio output: M4A (AAC-LC, 48 kHz stereo, 128 kbps target bitrate)
+它只做一件事：**采集允许录制的内部播放音频，并保存为轻量的音频文件，不录制屏幕画面。**
 
-## Features in this first build
+## 功能特点
 
-- Uses Android's MediaProjection consent flow to authorize playback capture.
-- Captures playback audio for the `USAGE_MEDIA`, `USAGE_GAME`, and `USAGE_UNKNOWN` categories.
-- Does not create a virtual display, video track, or video encoder.
-- Encodes captured PCM audio to AAC and saves it in an M4A container.
-- Runs as a foreground service while recording.
-- Shows recording duration and recent local recordings.
-- Shares saved recordings through Android's share sheet.
-- Provides subtle tap haptics on interactive controls.
-- Automatically follows the system light/dark appearance.
-- Supports Simplified Chinese and English, with System / 中文 / EN in one compact settings row.
-- Checks the repository's latest published GitHub Release once per day using WorkManager.
-- Uses bounded 5-second connection and read timeouts; failed checks are not retried until the next daily run.
-- Shows an in-app update dialog while EchoRec is open, or a notification when it is in the background (notification permission required).
+| 功能 | 说明 |
+| --- | --- |
+| **内部音频录制** | 使用 Android Playback Capture API 采集设备播放声音 |
+| **纯音频保存** | 输出 M4A（AAC-LC），不创建虚拟屏幕或视频轨道 |
+| **便捷录音控制** | 前台录音服务、录音时长显示，以及通知栏停止操作 |
+| **本地文件管理** | 查看最近录音，并通过 Android 系统分享面板分享 |
+| **自动适配主题** | 跟随系统深色 / 浅色模式 |
+| **中英文界面** | 支持简体中文、English，也可跟随系统语言 |
+| **轻触震动** | 交互控件提供轻微触觉反馈 |
+| **版本更新提醒** | 每天检查一次 GitHub Releases，并设置网络超时 |
 
-## Settings and updates
+## 下载使用
 
-The language defaults to the device language. Choose **System**, **中文**, or **EN** in Settings. Appearance always follows Android's system theme.
+**[前往 GitHub Releases 下载最新版 APK →](https://github.com/XiaoyuZhuang/echorec-android/releases/latest)**
 
-The daily release check uses GitHub's `/releases/latest` endpoint. It compares the release tag with the installed app version. If an update is found, EchoRec asks whether to open the release page in the browser. Choosing not now dismisses that release; a newer release can still trigger a new reminder.
+每个正式发布版本的 APK 都会放在对应的 Release 页面中。
 
-Android does not allow an app to force an activity window over other apps in the background. When EchoRec is not visible, it stores the update and posts a notification if notification permission is enabled. If notifications are disabled, the pending update dialog appears the next time EchoRec is opened.
+> **关于 APK 类型：** 如果附件名称以 `-debug.apk` 结尾，说明它是 CI 调试版，应用包名为 `com.echorec.app.debug)，可以与正式签名版并存安装。配置好仓库签名密钥后，工作流会自动构建并发布正式签名版 APK。
 
-## Important compatibility notes
+## 兼容性与限制
 
-Android does **not** allow every app's playback audio to be captured. The source app must allow playback capture, and protected/DRM audio or certain system and communication audio may be unavailable. Device manufacturers may also apply additional restrictions.
+- 需要 **Android 10（API 29）或更高版本**。
+- 音源应用必须允许系统进行播放音频采集。受 DRM 保护的音频，以及部分系统音频、通信音频或应用自定义音频可能无法录制。
+- EchoRec 使用 Android MediaProjection 授权流程作为内部播放音频采集的系统授权机制，**不会采集屏幕帧、创建视频轨道或编码视频**。
+- Android 要求内部播放音频采集具备 `RECORD_AUDIO` 运行时权限。EchoRec 不会打开麦克风，也不会录制麦克风输入。
+- 不同手机厂商可能存在额外的系统限制。
 
-MediaProjection is used here as the system authorization mechanism for playback capture. EchoRec does not capture screen frames or encode video. This is not a method to bypass DRM or an app's audio-capture policy.
+EchoRec 不会绕过 DRM，也不会绕过音源应用的录制策略。
 
-The first version intentionally captures media and game playback usages. Android requires the RECORD_AUDIO runtime permission as a prerequisite for playback capture; EchoRec explains this before requesting it. The app does not open the microphone or record microphone input.
+## 设置与更新
 
-## Build locally
+- **主题：** 自动跟随 Android 系统的深色 / 浅色外观。
+- **语言：** 在设置中通过同一行的「系统 / 中文 / EN」切换。
+- **自动检查：** 每 24 小时检查一次 GitHub 最新 Release。
+- **网络超时：** 连接和读取超时均为 5 秒；检查失败后不反复重试，等待下一次计划任务。
+- **更新提醒：** 应用在前台时显示应用内弹窗；应用在后台时，需要允许通知权限才能显示系统通知。
+- **暂不更新：** 点击「否，暂不」会关闭当前版本的提醒；后续发布更新版本时仍会再次提醒。
 
-Requirements:
+## 从源码构建
+
+### 环境要求
+
 - JDK 17
 - Android SDK Platform 35
 - Gradle 8.9
 
-Run:
+### 构建调试版 APK
+
+在仓库根目录执行：
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-Debug APK output:
+生成位置：
 
 ```
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## GitHub Actions
+## main 分支构建与 Release 发布
 
-- Pushes and pull requests to `main` build a debug APK.
-- The debug APK is uploaded as a workflow artifact.
-- Pushing a tag such as `v0.1.0` builds a signed release APK and publishes a GitHub Release.
+所有自动编译均在 **`main` 分支**执行，不在其他开发分支或 Pull Request 环境中编译。
 
-Add these repository Actions secrets before creating a release tag:
+- 每次向 `main` 推送提交，GitHub Actions 都会构建调试版 APK，并将其保存为 Actions Artifact。
+- 发布新版本前，先修改 `app/build.gradle.kts` 中的 `versionCode` 和 `versionName`。
+- 提交并推送到 `main` 时，在提交信息中加入 `[release]`，工作流便会自动创建对应版本的 GitHub Release，并将编译好的 APK 上传到 Release。
+- 如果仓库已配置完整的签名密钥，工作流发布正式签名版；如果没有配置，则会明确标注并上传可安装的调试版 APK。
+
+正式签名版需要在 GitHub 仓库 Actions Secrets 中配置以下四项：
 
 - `ANDROID_KEYSTORE_BASE64`
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-The signing keystore is intentionally excluded from Git.
+请妥善保管签名密钥，不要将密钥文件或密码提交到 Git 仓库。
 
-## Privacy
+## 隐私说明
 
-Recordings are stored in the app's private external files directory under `Music/EchoRec`. The app does not upload recordings to a server.
+- 录音文件保存在应用私有外部文件目录的 `Music/EchoRec` 文件夹中。
+- EchoRec 不会将录音上传到服务器。
+- 应用只采集 Android 系统及音源应用允许录制的内部播放音频。
 
 ## License
 
-No open-source license has been selected yet. All rights reserved by default unless a license is added.
+目前尚未选择开源许可证。在正式添加许可证之前，项目默认保留所有权利。
