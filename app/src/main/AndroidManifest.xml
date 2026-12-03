@@ -8,10 +8,11 @@
 
     <application
         android:allowBackup="false"
-        android:label="EchoRec 回声录"
+        android:label="@string/app_name"
         android:icon="@drawable/ic_echorec"
         android:roundIcon="@drawable/ic_echorec"
         android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.EchoRec">
 
         <activity
@@ -37,5 +38,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
     </application>
 </manifest>
