@@ -28,7 +28,7 @@ Android does **not** allow every app's playback audio to be captured. The source
 
 MediaProjection is used here as the system authorization mechanism for playback capture. EchoRec does not capture screen frames or encode video. This is not a method to bypass DRM or an app's audio-capture policy.
 
-The first version intentionally captures media and game playback usages. Microphone recording is not included.
+The first version intentionally captures media and game playback usages. Android requires the RECORD_AUDIO runtime permission as a prerequisite for playback capture; EchoRec explains this before requesting it. The app does not open the microphone or record microphone input.
 
 ## Build locally
 
