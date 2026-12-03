@@ -8,6 +8,8 @@
     <application
         android:allowBackup="false"
         android:label="EchoRec 回声录"
+        android:icon="@drawable/ic_echorec"
+        android:roundIcon="@drawable/ic_echorec"
         android:supportsRtl="true"
         android:theme="@style/Theme.EchoRec">
 
