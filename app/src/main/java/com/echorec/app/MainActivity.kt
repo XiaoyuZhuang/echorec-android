@@ -1026,7 +1026,7 @@ private fun LanguageOption(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .hapticClickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 8.dp)
     )
 }
