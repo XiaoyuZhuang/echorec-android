@@ -1,7 +1,7 @@
 <div align="center">
-  <h1>EchoRec · 回声录</h1>
+  <h1>拾音 · EchoRec</h1>
   <p><strong>只录声音，不留画面。</strong></p>
-  <p>一款轻量、简洁的 Android 内录工具，把设备正在播放的声音保存为音频文件。</p>
+  <p>一款轻量的 Android 录音工具，支持设备内部播放、麦克风，以及两种音源同时录制。</p>
   <p><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
   <p>
     <a href="https://github.com/XiaoyuZhuang/echorec-android/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoyuZhuang/echorec-android?display_name=tag&logo=github" alt="最新版本"></a>
@@ -16,49 +16,50 @@
 
 ## 项目简介
 
-EchoRec（回声录）用于录制 Android 设备当前正在播放的声音，例如网课、直播、游戏或视频音频。
+拾音（EchoRec）用于录制 Android 设备上的声音。你可以选择录制设备内部播放声音、麦克风声音，也可以同时录制两种来源，适合保存网课、直播、游戏声音、会议和现场讨论等内容。
 
-它只做一件事：**采集允许录制的内部播放音频，并保存为轻量的音频文件，不录制屏幕画面。**
+**只录制音频，不录制屏幕画面。** 录音文件保存在本机，不会上传到服务器。
 
 ## 功能特点
 
 | 功能 | 说明 |
 | --- | --- |
-| **内部音频录制** | 使用 Android Playback Capture API 采集设备播放声音 |
-| **纯音频保存** | 输出 M4A（AAC-LC），不创建虚拟屏幕或视频轨道 |
+| **双音源选择** | 可单独录制设备内部播放声音、麦克风声音，也可以同时录制并混合输出 |
+| **录音试听** | 最近录音支持直接播放、暂停，并通过进度条拖动试听任意位置 |
+| **两种音频格式** | M4A（AAC-LC）压缩格式，或 WAV（PCM）无压缩格式 |
+| **音频质量设置** | M4A 支持 96 / 128 / 192 kbps 比特率选择 |
+| **四个独立页面** | 录音、录音设置、最近录音、设置，主页更简洁 |
 | **便捷录音控制** | 前台录音服务、录音时长显示，以及通知栏停止操作 |
-| **本地文件管理** | 查看最近录音，并通过 Android 系统分享面板分享 |
+| **本地文件管理** | 查看、试听和分享录音文件 |
 | **自动适配主题** | 跟随系统深色 / 浅色模式 |
 | **中英文界面** | 支持简体中文、English，也可跟随系统语言 |
-| **轻触震动** | 交互控件提供轻微触觉反馈 |
-| **版本更新提醒** | 每天检查一次 GitHub Releases，并设置网络超时 |
+| **版本更新提醒** | 每天检查一次 GitHub Releases |
 
 ## 下载使用
 
 **[前往 GitHub Releases 下载最新版 APK →](https://github.com/XiaoyuZhuang/echorec-android/releases/latest)**
 
-每个正式发布版本的 APK 都会放在对应的 Release 页面中。
+## 录音来源与权限
 
-> **关于 APK 类型：** 如果附件名称以 `-debug.apk` 结尾，说明它是 CI 调试版，应用包名为 `com.echorec.app.debug)，可以与正式签名版并存安装。配置好仓库签名密钥后，工作流会自动构建并发布正式签名版 APK。
+- **设备内部播放声音：** 使用 Android Playback Capture API。音源应用必须允许系统采集播放音频；受 DRM 保护的音频，以及部分系统或通信音频可能无法录制。
+- **麦克风：** 只有在主动勾选麦克风来源时才会启动麦克风采集，需要授予 Android 录音权限。
+- **同时录制：** 内部播放声音与麦克风音频会混合为一个双声道录音文件。混音会适当控制两路音量，降低峰值削波风险。
+- Android 要求内部播放音频采集同样具备 RECORD_AUDIO 运行时权限。选择内部录音时，还需要通过 Android MediaProjection 系统授权。
+- EchoRec 不采集屏幕帧，不创建视频轨道，也不会绕过 DRM 或音源应用的录制策略。
 
-## 兼容性与限制
+## 音频格式
 
-- 需要 **Android 10（API 29）或更高版本**。
-- 音源应用必须允许系统进行播放音频采集。受 DRM 保护的音频，以及部分系统音频、通信音频或应用自定义音频可能无法录制。
-- EchoRec 使用 Android MediaProjection 授权流程作为内部播放音频采集的系统授权机制，**不会采集屏幕帧、创建视频轨道或编码视频**。
-- Android 要求内部播放音频采集具备 `RECORD_AUDIO` 运行时权限。EchoRec 不会打开麦克风，也不会录制麦克风输入。
-- 不同手机厂商可能存在额外的系统限制。
+- **M4A（AAC-LC）：** 48 kHz 双声道，支持 96 / 128 / 192 kbps，适合日常录音和节省空间。
+- **WAV（PCM）：** 48 kHz、16-bit、双声道，无压缩，文件更大，适合后续编辑和处理。
 
-EchoRec 不会绕过 DRM，也不会绕过音源应用的录制策略。
+WAV 不使用 AAC 比特率设置。
 
-## 设置与更新
+## 页面说明
 
-- **主题：** 自动跟随 Android 系统的深色 / 浅色外观。
-- **语言：** 在设置中通过同一行的「系统 / 中文 / EN」切换。
-- **自动检查：** 每 24 小时检查一次 GitHub 最新 Release。
-- **网络超时：** 连接和读取超时均为 5 秒；检查失败后不反复重试，等待下一次计划任务。
-- **更新提醒：** 应用在前台时显示应用内弹窗；应用在后台时，需要允许通知权限才能显示系统通知。
-- **暂不更新：** 点击「否，暂不」会关闭当前版本的提醒；后续发布更新版本时仍会再次提醒。
+1. **录音：** 选择录音来源、开始或停止录音。
+2. **录音设置：** 选择 M4A / WAV，以及 M4A 的音频质量。
+3. **最近录音：** 播放、暂停、拖动进度条试听和分享录音。
+4. **设置：** 切换语言、检查更新及管理后台更新通知。
 
 ## 从源码构建
 
@@ -72,39 +73,38 @@ EchoRec 不会绕过 DRM，也不会绕过音源应用的录制策略。
 
 在仓库根目录执行：
 
-```bash
+\`\`\`bash
 gradle :app:assembleDebug
-```
+\`\`\`
 
 生成位置：
 
-```
+\`\`\`
 app/build/outputs/apk/debug/app-debug.apk
-```
+\`\`\`
 
 ## main 分支构建与 Release 发布
 
-所有自动编译均在 **`main` 分支**执行，不在其他开发分支或 Pull Request 环境中编译。
+所有自动编译均在 **main 分支**执行。
 
-- 每次向 `main` 推送提交，GitHub Actions 都会构建调试版 APK，并将其保存为 Actions Artifact。
-- 发布新版本前，先修改 `app/build.gradle.kts` 中的 `versionCode` 和 `versionName`。
-- 提交并推送到 `main` 时，在提交信息中加入 `[release]`，工作流便会自动创建对应版本的 GitHub Release，并将编译好的 APK 上传到 Release。
-- 如果仓库已配置完整的签名密钥，工作流发布正式签名版；如果没有配置，则会明确标注并上传可安装的调试版 APK。
+- 每次向 main 推送提交，GitHub Actions 自动构建调试版 APK，并保存为 Actions Artifact。
+- 发布新版本前，修改 app/build.gradle.kts 中的 versionCode 和 versionName。
+- 提交并推送到 main 时，在提交信息中加入 [release]，工作流会自动创建对应 GitHub Release 并上传 APK。
+- 配置完整签名密钥后，工作流发布正式签名版 APK。
 
-正式签名版需要在 GitHub 仓库 Actions Secrets 中配置以下四项：
+正式签名版需要在 GitHub 仓库 Actions Secrets 中配置：
 
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-请妥善保管签名密钥，不要将密钥文件或密码提交到 Git 仓库。
+- ANDROID_KEYSTORE_BASE64
+- ANDROID_KEYSTORE_PASSWORD
+- ANDROID_KEY_ALIAS
+- ANDROID_KEY_PASSWORD
 
 ## 隐私说明
 
-- 录音文件保存在应用私有外部文件目录的 `Music/EchoRec` 文件夹中。
+- 录音文件保存在应用私有外部文件目录的 Music/EchoRec 文件夹中。
 - EchoRec 不会将录音上传到服务器。
-- 应用只采集 Android 系统及音源应用允许录制的内部播放音频。
+- 麦克风只会在用户勾选麦克风音源并启动录音后使用。
+- 设备内部播放音频只采集 Android 系统及音源应用允许录制的内容。
 
 ## License
 

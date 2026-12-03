@@ -1,7 +1,7 @@
 <div align="center">
-  <h1>EchoRec · 回声录</h1>
+  <h1>EchoRec · 拾音</h1>
   <p><strong>Record the sound. Leave the screen out.</strong></p>
-  <p>A lightweight Android app for capturing device playback audio without recording screen video.</p>
+  <p>A lightweight Android recorder for device playback, microphone audio, or both at once.</p>
   <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
   <p>
     <a href="https://github.com/XiaoyuZhuang/echorec-android/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoyuZhuang/echorec-android?display_name=tag&logo=github" alt="Latest release"></a>
@@ -16,49 +16,50 @@
 
 ## Overview
 
-EchoRec saves the audio currently playing on your Android device—such as a lesson, livestream, game, or video—without creating a screen-recording video.
+EchoRec (拾音) records audio on your Android device. Choose device playback, the microphone, or both simultaneously. It is useful for saving lessons, livestreams, game audio, meetings, and in-person discussions.
 
-It is designed to do one thing well: **capture playback audio, keep the output lightweight, and leave the screen untouched.**
+**Audio only—no screen video.** Recordings stay on the device and are never uploaded to a server.
 
 ## Features
 
 | Feature | Details |
 | --- | --- |
-| **Internal audio capture** | Captures supported device playback through Android's playback-capture API |
-| **Audio-only output** | Saves M4A files encoded as AAC-LC; no video track or virtual display |
-| **Recording controls** | Foreground recording service, elapsed-time display, and stop action in the notification |
-| **Local recordings** | Shows recent recordings and shares them through Android's share sheet |
-| **System-adaptive UI** | Follows the Android light/dark appearance automatically |
+| **Two audio sources** | Capture supported device playback, microphone input, or mix both into one stereo recording |
+| **In-app preview** | Play and pause recordings, scrub the seek bar, and inspect any point in the file |
+| **Two output formats** | M4A (AAC-LC) compressed audio or WAV (PCM) uncompressed audio |
+| **Quality controls** | Choose 96 / 128 / 192 kbps for M4A recordings |
+| **Four focused tabs** | Record, Recording settings, Recent recordings, and Settings |
+| **Recording controls** | Foreground recording service, elapsed-time display, and a stop action in the notification |
+| **Local recordings** | Preview and share saved recordings |
+| **System-adaptive UI** | Follows Android's light/dark appearance |
 | **Bilingual interface** | Simplified Chinese and English, plus a System language option |
-| **Tap feedback** | Subtle haptic feedback on interactive controls |
-| **Release notifications** | Checks GitHub Releases once a day with bounded network timeouts |
+| **Release notifications** | Checks GitHub Releases once a day |
 
 ## Download
 
 **[Get the latest APK from GitHub Releases →](https://github.com/XiaoyuZhuang/echorec-android/releases/latest)**
 
-The release page contains the APK attached to each published version.
+## Audio sources and permissions
 
-> **APK note:** If the asset name ends in `-debug.apk`, it is a CI debug build. It uses the separate Android package ID `com.echorec.app.debug`, so it can be installed alongside a signed release build. A signed release APK is produced when the repository's release-signing secrets are configured.
+- **Device playback:** Uses Android's Playback Capture API. The source app must allow playback capture. Protected/DRM audio and some system or communication audio may not be available.
+- **Microphone:** The microphone is opened only when you select the microphone source. Android's recording permission is required.
+- **Both sources:** Playback and microphone PCM are mixed into one stereo recording. The mix reduces each source's level to help avoid peak clipping.
+- Android also requires the RECORD_AUDIO runtime permission as a prerequisite for internal playback capture. Device playback capture additionally requires Android's MediaProjection consent flow.
+- EchoRec does not capture screen frames, create a video track, or bypass DRM or an app's capture policy.
 
-## Compatibility and limitations
+## Audio formats
 
-- **Android 10 (API 29) or later** is required.
-- The source app must allow playback capture. Protected/DRM audio and some system, communication, or app-specific audio may not be available.
-- EchoRec uses Android's MediaProjection consent flow as the authorization mechanism. It does **not** capture screen frames, create a video track, or encode video.
-- Android requires the `RECORD_AUDIO` runtime permission as a prerequisite for playback capture. EchoRec does not open the microphone or record microphone input.
-- Device manufacturers may impose additional restrictions.
+- **M4A (AAC-LC):** 48 kHz stereo, with 96 / 128 / 192 kbps options. Recommended for everyday recordings and smaller files.
+- **WAV (PCM):** 48 kHz, 16-bit, stereo, uncompressed. Larger files are easier to edit and process.
 
-EchoRec does not bypass DRM or another app's audio-capture policy.
+The AAC bitrate setting does not apply to WAV.
 
-## Settings and update checks
+## App tabs
 
-- The interface follows the system's light/dark appearance.
-- Language can be set to **System**, **中文**, or **EN** in one compact row in Settings.
-- A background check looks for a newer published GitHub Release once every 24 hours.
-- Each network request has a 5-second connection timeout and a 5-second read timeout. A failed check is skipped until the next scheduled run.
-- When EchoRec is open, an available update appears in an in-app dialog. When the app is in the background, Android notification permission is required to show an update notification.
-- Choosing **Not now** dismisses the current release reminder. A later, newer release can still be announced.
+1. **Record:** Select audio sources and start or stop recording.
+2. **Recording settings:** Choose M4A / WAV and the M4A bitrate.
+3. **Recent recordings:** Play, pause, seek through, and share recordings.
+4. **Settings:** Change language, check for updates, and manage background update notifications.
 
 ## Build from source
 
@@ -72,39 +73,38 @@ EchoRec does not bypass DRM or another app's audio-capture policy.
 
 Run from the repository root:
 
-```bash
+\`\`\`bash
 gradle :app:assembleDebug
-```
+\`\`\`
 
 Output:
 
-```
+\`\`\`
 app/build/outputs/apk/debug/app-debug.apk
-```
+\`\`\`
 
 ### Main-branch build and release workflow
 
-All CI builds run from **`main`**. The workflow does not build feature branches or pull requests.
+All CI builds run from **main**.
 
-- Every push to `main` builds a debug APK and uploads it as a GitHub Actions artifact.
-- To publish the current app version, update `versionCode` and `versionName` in `app/build.gradle.kts`, then push a commit to `main` whose message contains `[release]`.
-- The workflow creates or updates the corresponding GitHub Release and attaches the compiled APK.
-- A signed release APK is built when all four signing secrets are configured. Otherwise, the workflow attaches the installable debug APK and labels it accordingly.
+- Every push to main builds a debug APK and uploads it as a GitHub Actions artifact.
+- To publish a version, update versionCode and versionName in app/build.gradle.kts, then push a commit to main whose message contains [release].
+- The workflow creates the corresponding GitHub Release and attaches the APK.
+- A signed release APK is built when all four release-signing secrets are configured.
 
 Repository Actions secrets for signed releases:
 
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Keep the signing keystore private and do not commit it to the repository.
+- ANDROID_KEYSTORE_BASE64
+- ANDROID_KEYSTORE_PASSWORD
+- ANDROID_KEY_ALIAS
+- ANDROID_KEY_PASSWORD
 
 ## Privacy
 
-- Recordings stay on the device in the app's private external files directory under `Music/EchoRec`.
+- Recordings stay in the app's private external files directory under Music/EchoRec.
 - EchoRec does not upload recordings to a server.
-- The app only captures playback audio that Android and the source app allow it to capture.
+- The microphone is used only after the user selects it and starts a recording.
+- Device playback capture is limited to audio Android and the source app allow the app to capture.
 
 ## License
 

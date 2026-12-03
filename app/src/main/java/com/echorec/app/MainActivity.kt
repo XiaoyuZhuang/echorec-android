@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -49,7 +51,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +66,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,7 +83,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -89,6 +94,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -122,6 +128,8 @@ class MainActivity : AppCompatActivity() {
     private var updateStatusMessageResId by mutableStateOf<Int?>(null)
     private var notificationsEnabled by mutableStateOf(false)
     private var updateReceiverRegistered = false
+    private var pendingCaptureInternal = true
+    private var pendingCaptureMicrophone = false
 
     private val updateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -135,12 +143,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
             if (result.resultCode == Activity.RESULT_OK && data != null) {
-                val serviceIntent = Intent(this, AudioCaptureService::class.java).apply {
-                    action = AudioCaptureService.ACTION_START
-                    putExtra(AudioCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                    putExtra(AudioCaptureService.EXTRA_PROJECTION_DATA, data)
-                }
-                ContextCompat.startForegroundService(this, serviceIntent)
+                startRecordingService(result.resultCode, data)
             } else {
                 Toast.makeText(this, R.string.projection_permission_denied, Toast.LENGTH_SHORT).show()
             }
@@ -149,7 +152,7 @@ class MainActivity : AppCompatActivity() {
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                requestProjectionConsent()
+                continuePendingRecording()
             } else {
                 Toast.makeText(this, R.string.audio_permission_denied, Toast.LENGTH_LONG).show()
             }
@@ -174,7 +177,9 @@ class MainActivity : AppCompatActivity() {
                     isCheckingUpdates = isCheckingUpdates,
                     updateStatusMessageResId = updateStatusMessageResId,
                     notificationsEnabled = notificationsEnabled,
-                    onStartRecording = { requestInternalAudioPermission() },
+                    onStartRecording = { internal, microphone ->
+                        requestRecordingPermissions(internal, microphone)
+                    },
                     onStopRecording = {
                         startService(
                             Intent(this, AudioCaptureService::class.java).apply {
@@ -248,11 +253,18 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setApplicationLocales(locales)
     }
 
-    private fun requestInternalAudioPermission() {
+    private fun requestRecordingPermissions(internal: Boolean, microphone: Boolean) {
+        if (!internal && !microphone) {
+            Toast.makeText(this, R.string.source_none_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingCaptureInternal = internal
+        pendingCaptureMicrophone = microphone
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            requestProjectionConsent()
+            continuePendingRecording()
             return
         }
 
@@ -277,9 +289,27 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun requestProjectionConsent() {
-        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projectionLauncher.launch(manager.createScreenCaptureIntent())
+    private fun continuePendingRecording() {
+        if (pendingCaptureInternal) {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projectionLauncher.launch(manager.createScreenCaptureIntent())
+        } else {
+            startRecordingService(Activity.RESULT_CANCELED, null)
+        }
+    }
+
+    private fun startRecordingService(resultCode: Int, projectionData: Intent?) {
+        val options = RecordingPreferences.load(this)
+        val serviceIntent = Intent(this, AudioCaptureService::class.java).apply {
+            action = AudioCaptureService.ACTION_START
+            putExtra(AudioCaptureService.EXTRA_RESULT_CODE, resultCode)
+            projectionData?.let { putExtra(AudioCaptureService.EXTRA_PROJECTION_DATA, it) }
+            putExtra(AudioCaptureService.EXTRA_CAPTURE_INTERNAL, pendingCaptureInternal)
+            putExtra(AudioCaptureService.EXTRA_CAPTURE_MICROPHONE, pendingCaptureMicrophone)
+            putExtra(AudioCaptureService.EXTRA_AUDIO_FORMAT, options.audioFormat)
+            putExtra(AudioCaptureService.EXTRA_BIT_RATE, options.bitRate)
+        }
+        ContextCompat.startForegroundService(this, serviceIntent)
     }
 
     private fun requestNotificationPermission() {
@@ -395,7 +425,7 @@ private fun EchoRecApp(
     isCheckingUpdates: Boolean,
     updateStatusMessageResId: Int?,
     notificationsEnabled: Boolean,
-    onStartRecording: () -> Unit,
+    onStartRecording: (Boolean, Boolean) -> Unit,
     onStopRecording: () -> Unit,
     onChangeLanguage: (String) -> Unit,
     onCheckUpdates: () -> Unit,
@@ -403,26 +433,60 @@ private fun EchoRecApp(
     onDismissUpdate: (ReleaseInfo) -> Unit,
     onOpenRelease: (ReleaseInfo) -> Unit
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showSettings) { showSettings = false }
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
 
-    if (showSettings) {
-        SettingsScreen(
-            selectedLanguage = selectedLanguage,
-            isCheckingUpdates = isCheckingUpdates,
-            updateStatusMessageResId = updateStatusMessageResId,
-            notificationsEnabled = notificationsEnabled,
-            onBack = { showSettings = false },
-            onChangeLanguage = onChangeLanguage,
-            onCheckUpdates = onCheckUpdates,
-            onEnableNotifications = onEnableNotifications
-        )
-    } else {
-        EchoRecHomeScreen(
-            onStartRecording = onStartRecording,
-            onStopRecording = onStopRecording,
-            onOpenSettings = { showSettings = true }
-        )
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AppTopBar()
+            Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    0 -> RecordingScreen(onStartRecording, onStopRecording)
+                    1 -> RecordingSettingsScreen()
+                    2 -> RecentRecordingsScreen()
+                    else -> SettingsScreen(
+                        selectedLanguage = selectedLanguage,
+                        isCheckingUpdates = isCheckingUpdates,
+                        updateStatusMessageResId = updateStatusMessageResId,
+                        notificationsEnabled = notificationsEnabled,
+                        onChangeLanguage = onChangeLanguage,
+                        onCheckUpdates = onCheckUpdates,
+                        onEnableNotifications = onEnableNotifications
+                    )
+                }
+            }
+            NavigationBar(containerColor = colors.surface) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Text("●", fontSize = 17.sp) },
+                    label = { Text(stringResource(R.string.tab_record), fontSize = 10.sp) },
+                    alwaysShowLabel = true
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Text("⚙", fontSize = 17.sp) },
+                    label = { Text(stringResource(R.string.tab_recording_settings), fontSize = 10.sp) },
+                    alwaysShowLabel = true
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Text("♫", fontSize = 18.sp) },
+                    label = { Text(stringResource(R.string.tab_recent), fontSize = 10.sp) },
+                    alwaysShowLabel = true
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Text("☰", fontSize = 17.sp) },
+                    label = { Text(stringResource(R.string.tab_settings), fontSize = 10.sp) },
+                    alwaysShowLabel = true
+                )
+            }
+        }
     }
 
     if (pendingRelease != null) {
@@ -430,9 +494,7 @@ private fun EchoRecApp(
         AlertDialog(
             onDismissRequest = { onDismissUpdate(pendingRelease) },
             title = { Text(stringResource(R.string.update_available)) },
-            text = {
-                Text(stringResource(R.string.update_message, pendingRelease.tagName))
-            },
+            text = { Text(stringResource(R.string.update_message, pendingRelease.tagName)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -453,38 +515,86 @@ private fun EchoRecApp(
                     Text(stringResource(R.string.update_no))
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            containerColor = colors.surface,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant
         )
     }
 }
 
 @Composable
-private fun EchoRecHomeScreen(
-    onStartRecording: () -> Unit,
-    onStopRecording: () -> Unit,
-    onOpenSettings: () -> Unit
+private fun AppTopBar() {
+    val colors = MaterialTheme.colorScheme
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = topInset + 10.dp, start = 22.dp, end = 22.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(43.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (androidx.compose.foundation.isSystemInDarkTheme()) DarkMint else LightMint),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("≋", color = DarkBackground, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(11.dp))
+        Column {
+            Text(
+                stringResource(R.string.app_name),
+                color = colors.onBackground,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "RECORD WHAT YOU HEAR",
+                color = colors.onSurfaceVariant,
+                fontSize = 9.sp,
+                letterSpacing = 1.5.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageTitle(title: String, subtitle: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Text(title, color = colors.onBackground, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        if (subtitle != null) {
+            Spacer(Modifier.height(5.dp))
+            Text(subtitle, color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun RecordingScreen(
+    onStartRecording: (Boolean, Boolean) -> Unit,
+    onStopRecording: () -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val initialOptions = remember(context) { RecordingPreferences.load(context) }
+    var captureInternal by rememberSaveable { mutableStateOf(initialOptions.captureInternal) }
+    var captureMicrophone by rememberSaveable { mutableStateOf(initialOptions.captureMicrophone) }
     var isRecording by rememberSaveable { mutableStateOf(false) }
     var elapsedSeconds by rememberSaveable { mutableStateOf(0) }
     var lastError by remember { mutableStateOf<String?>(null) }
-    val recordings = remember { mutableStateListOf<File>() }
+    val colors = MaterialTheme.colorScheme
+    val options = RecordingPreferences.load(context)
 
-    fun refreshRecordings() {
-        val directory = File(
-            context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir,
-            "EchoRec"
-        )
-        recordings.clear()
-        recordings.addAll(
-            directory.listFiles()
-                ?.filter { it.isFile && it.extension.equals("m4a", ignoreCase = true) }
-                ?.sortedByDescending { it.lastModified() }
-                .orEmpty()
-        )
+    fun updateSources(internal: Boolean, microphone: Boolean) {
+        if (!internal && !microphone) {
+            Toast.makeText(context, R.string.source_none_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        captureInternal = internal
+        captureMicrophone = microphone
+        RecordingPreferences.saveSources(context, internal, microphone)
     }
 
     DisposableEffect(context) {
@@ -494,7 +604,6 @@ private fun EchoRecHomeScreen(
                 isRecording = intent.getBooleanExtra(AudioCaptureService.EXTRA_RECORDING, false)
                 elapsedSeconds = intent.getIntExtra(AudioCaptureService.EXTRA_ELAPSED_SECONDS, 0)
                 lastError = intent.getStringExtra(AudioCaptureService.EXTRA_ERROR)
-                if (!isRecording) refreshRecordings()
             }
         }
         ContextCompat.registerReceiver(
@@ -506,315 +615,683 @@ private fun EchoRecHomeScreen(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    LaunchedEffect(Unit) { refreshRecordings() }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        PageTitle(
+            stringResource(R.string.tab_record),
+            stringResource(R.string.home_subtitle)
+        )
+        Spacer(Modifier.height(17.dp))
 
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val colors = MaterialTheme.colorScheme
-
-    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topInset, bottom = bottomInset)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.Start
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Text(
+                    stringResource(R.string.source_title),
+                    color = colors.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                SourceOptionRow(
+                    title = stringResource(R.string.source_internal),
+                    description = stringResource(R.string.source_internal_desc),
+                    checked = captureInternal,
+                    enabled = !isRecording,
+                    onCheckedChange = { updateSources(it, captureMicrophone) }
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
+                SourceOptionRow(
+                    title = stringResource(R.string.source_microphone),
+                    description = stringResource(R.string.source_microphone_desc),
+                    checked = captureMicrophone,
+                    enabled = !isRecording,
+                    onCheckedChange = { updateSources(captureInternal, it) }
+                )
+                Text(
+                    stringResource(R.string.source_select_hint),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 4.dp, top = 3.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(15.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(43.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (androidx.compose.foundation.isSystemInDarkTheme()) DarkMint else LightMint
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("≋", color = DarkBackground, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column {
-                        Text("EchoRec", color = colors.onBackground, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "RECORD WHAT YOU HEAR",
-                            color = colors.onSurfaceVariant,
-                            fontSize = 9.sp,
-                            letterSpacing = 1.5.sp
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isRecording) RecordRed else colors.primary)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        stringResource(if (isRecording) R.string.status_recording else R.string.status_ready),
+                        color = colors.onSurface,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    formatDuration(elapsedSeconds),
+                    color = colors.onSurface,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    stringResource(R.string.recording_duration),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 10.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Waveform()
+                Button(
+                    onClick = {
+                        performTapHaptic(view)
+                        if (isRecording) onStopRecording()
+                        else onStartRecording(captureInternal, captureMicrophone)
+                    },
+                    modifier = Modifier.size(82.dp),
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isRecording) colors.primary else RecordRed,
+                        contentColor = Color.White
+                    )
+                ) {
+                    if (isRecording) {
+                        Box(
+                            modifier = Modifier
+                                .size(23.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DarkBackground)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(23.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
-                        .hapticClickable { onOpenSettings() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("⚙", color = colors.onSurfaceVariant, fontSize = 21.sp)
-                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(if (isRecording) R.string.stop_recording else R.string.start_recording),
+                    color = colors.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(
+                        R.string.current_recording_profile,
+                        if (options.audioFormat == FORMAT_WAV) "WAV · PCM" else "M4A · AAC",
+                        if (options.audioFormat == FORMAT_WAV) "48 kHz / 16-bit" else "${options.bitRate / 1000} kbps"
+                    ),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
+                )
             }
+        }
 
-            Spacer(Modifier.height(32.dp))
+        if (lastError != null) {
+            Spacer(Modifier.height(12.dp))
             Text(
-                stringResource(R.string.home_eyebrow),
-                color = colors.primary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
+                text = lastError.orEmpty(),
+                color = Color(0xFFD94B5F),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x22F05B70))
+                    .padding(12.dp)
             )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            stringResource(R.string.local_only),
+            color = colors.onSurfaceVariant,
+            fontSize = 10.sp,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SourceOptionRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Spacer(Modifier.width(5.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                color = colors.onSurface,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                description,
+                color = colors.onSurfaceVariant,
+                fontSize = 10.sp,
+                lineHeight = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecordingSettingsScreen() {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val initial = remember(context) { RecordingPreferences.load(context) }
+    var audioFormat by remember { mutableStateOf(initial.audioFormat) }
+    var bitRate by remember { mutableStateOf(initial.bitRate) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        PageTitle(
+            stringResource(R.string.recording_settings),
+            stringResource(R.string.recording_settings_description)
+        )
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            stringResource(R.string.audio_format),
+            color = colors.onBackground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(9.dp))
+        FormatOptionCard(
+            title = stringResource(R.string.format_m4a),
+            description = stringResource(R.string.format_m4a_desc),
+            selected = audioFormat == FORMAT_M4A,
+            onClick = {
+                audioFormat = FORMAT_M4A
+                RecordingPreferences.saveAudioFormat(context, FORMAT_M4A)
+            }
+        )
+        Spacer(Modifier.height(9.dp))
+        FormatOptionCard(
+            title = stringResource(R.string.format_wav),
+            description = stringResource(R.string.format_wav_desc),
+            selected = audioFormat == FORMAT_WAV,
+            onClick = {
+                audioFormat = FORMAT_WAV
+                RecordingPreferences.saveAudioFormat(context, FORMAT_WAV)
+            }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        Text(
+            stringResource(R.string.audio_quality),
+            color = colors.onBackground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            stringResource(R.string.audio_quality_description),
+            color = colors.onSurfaceVariant,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(96_000, 128_000, 192_000).forEach { rate ->
+                QualityOptionCard(
+                    label = "${rate / 1000} kbps",
+                    selected = bitRate == rate,
+                    enabled = audioFormat == FORMAT_M4A,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        bitRate = rate
+                        RecordingPreferences.saveBitRate(context, rate)
+                    }
+                )
+            }
+        }
+        if (audioFormat == FORMAT_WAV) {
             Spacer(Modifier.height(9.dp))
             Text(
-                stringResource(R.string.home_title),
-                color = colors.onBackground,
-                fontSize = 29.sp,
-                lineHeight = 37.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.home_subtitle),
+                stringResource(R.string.wav_quality_note),
                 color = colors.onSurfaceVariant,
-                fontSize = 13.sp,
-                lineHeight = 21.sp
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceVariant)
+                    .padding(12.dp)
             )
+        }
 
-            Spacer(Modifier.height(24.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(19.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.surface)
-            ) {
-                Row(
-                    modifier = Modifier.padding(15.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        Spacer(Modifier.height(20.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    stringResource(R.string.current_settings),
+                    color = colors.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (audioFormat == FORMAT_WAV) {
+                        stringResource(R.string.current_wav_profile)
+                    } else {
+                        stringResource(R.string.current_m4a_profile, bitRate / 1000)
+                    },
+                    color = colors.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormatOptionCard(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) colors.primary.copy(alpha = 0.10f) else colors.surface
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(title, color = colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(3.dp))
+                Text(description, color = colors.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QualityOptionCard(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier.clickable(enabled = enabled) { onClick() },
+        shape = RoundedCornerShape(13.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) colors.primary.copy(alpha = 0.13f) else colors.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 13.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                label,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                stringResource(if (selected) R.string.selected else R.string.select),
+                color = if (selected) colors.primary else colors.onSurfaceVariant,
+                fontSize = 9.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentRecordingsScreen() {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    var recordings by remember { mutableStateOf<List<File>>(emptyList()) }
+
+    fun refreshRecordings() {
+        val directory = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir,
+            "EchoRec"
+        )
+        recordings = directory.listFiles()
+            ?.filter {
+                it.isFile && (
+                    it.extension.equals("m4a", ignoreCase = true) ||
+                        it.extension.equals("wav", ignoreCase = true)
+                    )
+            }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+    }
+
+    LaunchedEffect(Unit) { refreshRecordings() }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == AudioCaptureService.ACTION_STATUS &&
+                    !intent.getBooleanExtra(AudioCaptureService.EXTRA_RECORDING, false)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(43.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♫", color = colors.primary, fontSize = 23.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.source_title),
-                            color = colors.onSurfaceVariant,
-                            fontSize = 11.sp
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            stringResource(R.string.source_internal),
-                            color = colors.onSurface,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.source_tag),
-                            color = colors.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    refreshRecordings()
                 }
             }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(AudioCaptureService.ACTION_STATUS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
 
-            Spacer(Modifier.height(25.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        PageTitle(
+            stringResource(R.string.recent_recordings),
+            stringResource(R.string.recent_recordings_description, recordings.size)
+        )
+        Spacer(Modifier.height(15.dp))
+
+        if (recordings.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 21.dp),
+                        .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isRecording) RecordRed else colors.primary)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            stringResource(if (isRecording) R.string.status_recording else R.string.status_ready),
-                            color = colors.onSurface,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Spacer(Modifier.height(11.dp))
-                    Text(
-                        formatDuration(elapsedSeconds),
-                        color = colors.onSurface,
-                        fontSize = 42.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        stringResource(R.string.recording_duration),
-                        color = colors.onSurfaceVariant,
-                        fontSize = 10.sp
-                    )
-                    Spacer(Modifier.height(17.dp))
-                    Waveform()
-                    Button(
-                        onClick = {
-                            performTapHaptic(view)
-                            if (isRecording) onStopRecording() else onStartRecording()
-                        },
-                        modifier = Modifier.size(86.dp),
-                        shape = CircleShape,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isRecording) colors.primary else RecordRed,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        if (isRecording) {
-                            Box(
-                                modifier = Modifier
-                                    .size(23.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(if (isRecording) DarkBackground else Color.White)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(23.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(if (isRecording) R.string.stop_recording else R.string.start_recording),
-                        color = colors.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text("♫", color = colors.primary, fontSize = 30.sp)
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.save_format), color = colors.onSurfaceVariant, fontSize = 10.sp)
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            "M4A",
-                            color = colors.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text("·  AAC 128 kbps", color = colors.onSurfaceVariant, fontSize = 10.sp)
-                    }
-                }
-            }
-
-            if (lastError != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = lastError.orEmpty(),
-                    color = Color(0xFFD94B5F),
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x22F05B70))
-                        .padding(12.dp)
-                )
-            }
-
-            Spacer(Modifier.height(25.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.recording_settings),
-                    color = colors.onBackground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(stringResource(R.string.lightweight_save), color = colors.onSurfaceVariant, fontSize = 10.sp)
-            }
-            Spacer(Modifier.height(11.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SettingCard(stringResource(R.string.audio_format), "M4A · AAC", Modifier.weight(1f))
-                SettingCard(stringResource(R.string.audio_quality), stringResource(R.string.quality_value), Modifier.weight(1f))
-            }
-
-            Spacer(Modifier.height(25.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.recent_recordings),
-                    color = colors.onBackground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    stringResource(R.string.files_count, recordings.size),
-                    color = colors.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
-            }
-            Spacer(Modifier.height(11.dp))
-
-            if (recordings.isEmpty()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
-                ) {
                     Text(
                         stringResource(R.string.empty_recordings),
                         color = colors.onSurfaceVariant,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(17.dp)
+                        textAlign = TextAlign.Center
                     )
                 }
-            } else {
-                recordings.take(5).forEach { file ->
-                    RecordingFileRow(file = file, onShare = { shareRecording(context, file) })
-                    Spacer(Modifier.height(8.dp))
-                }
             }
+        } else {
+            recordings.forEach { file ->
+                RecordingFileCard(file = file, onShare = { shareRecording(context, file) })
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.local_only),
+            color = colors.onSurfaceVariant,
+            fontSize = 10.sp,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+    }
+}
 
-            Spacer(Modifier.height(18.dp))
+@Composable
+private fun RecordingFileCard(file: File, onShare: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colors.secondary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("♫", color = colors.secondary, fontSize = 19.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        file.name,
+                        color = colors.onSurface,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(file.lastModified()))}  ·  ${formatFileSize(file.length())}",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(
+                    stringResource(R.string.share),
+                    color = colors.primary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .hapticClickable(onClick = onShare)
+                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            RecordingPreviewPlayer(file)
+        }
+    }
+}
+
+@Composable
+private fun RecordingPreviewPlayer(file: File) {
+    var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
+    var isPrepared by remember(file) { mutableStateOf(false) }
+    var isPlaying by remember(file) { mutableStateOf(false) }
+    var durationMs by remember(file) { mutableStateOf(0) }
+    var positionMs by remember(file) { mutableStateOf(0) }
+    var isSeeking by remember(file) { mutableStateOf(false) }
+    var startWhenReady by remember(file) { mutableStateOf(false) }
+    var playbackError by remember(file) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+
+    fun startPlayback() {
+        if (player == null) {
+            try {
+                val newPlayer = MediaPlayer()
+                player = newPlayer
+                startWhenReady = true
+                newPlayer.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                newPlayer.setOnPreparedListener { preparedPlayer ->
+                    durationMs = preparedPlayer.duration.coerceAtLeast(1)
+                    isPrepared = true
+                    if (startWhenReady) {
+                        preparedPlayer.start()
+                        isPlaying = true
+                        startWhenReady = false
+                    }
+                }
+                newPlayer.setOnCompletionListener {
+                    isPlaying = false
+                    positionMs = durationMs
+                }
+                newPlayer.setOnErrorListener { _, _, _ ->
+                    playbackError = true
+                    isPlaying = false
+                    true
+                }
+                newPlayer.setDataSource(file.absolutePath)
+                newPlayer.prepareAsync()
+            } catch (_: Exception) {
+                player?.release()
+                player = null
+                playbackError = true
+            }
+            return
+        }
+
+        val currentPlayer = player ?: return
+        if (!isPrepared) {
+            startWhenReady = true
+        } else if (isPlaying) {
+            currentPlayer.pause()
+            isPlaying = false
+        } else {
+            if (positionMs >= durationMs) {
+                currentPlayer.seekTo(0)
+                positionMs = 0
+            }
+            currentPlayer.start()
+            isPlaying = true
+        }
+    }
+
+    DisposableEffect(file) {
+        onDispose {
+            try {
+                player?.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    LaunchedEffect(player, isPlaying) {
+        while (isPlaying) {
+            val activePlayer = player ?: break
+            if (!isSeeking) {
+                positionMs = activePlayer.currentPosition.coerceAtLeast(0)
+            }
+            delay(200)
+        }
+    }
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { startPlayback() },
+                enabled = !playbackError,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    when {
+                        playbackError -> stringResource(R.string.playback_failed_short)
+                        isPlaying -> "Ⅱ  " + stringResource(R.string.pause)
+                        !isPrepared && player != null -> "…  " + stringResource(R.string.loading_audio)
+                        else -> "▶  " + stringResource(R.string.play)
+                    },
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
-                stringResource(R.string.local_only),
+                if (playbackError) stringResource(R.string.playback_failed)
+                else if (isPrepared) stringResource(R.string.playback_ready)
+                else stringResource(R.string.preview_hint),
                 color = colors.onSurfaceVariant,
-                fontSize = 10.sp,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
+                fontSize = 10.sp
             )
-            Spacer(Modifier.height(10.dp))
+        }
+        Slider(
+            value = if (durationMs > 0) {
+                positionMs.toFloat().coerceIn(0f, durationMs.toFloat())
+            } else {
+                0f
+            },
+            onValueChange = {
+                isSeeking = true
+                positionMs = it.toInt()
+            },
+            onValueChangeFinished = {
+                player?.seekTo(positionMs)
+                isSeeking = false
+            },
+            valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
+            enabled = isPrepared && !playbackError
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(formatDurationMillis(positionMs), color = colors.onSurfaceVariant, fontSize = 9.sp)
+            Text(formatDurationMillis(durationMs), color = colors.onSurfaceVariant, fontSize = 9.sp)
         }
     }
 }
@@ -825,190 +1302,166 @@ private fun SettingsScreen(
     isCheckingUpdates: Boolean,
     updateStatusMessageResId: Int?,
     notificationsEnabled: Boolean,
-    onBack: () -> Unit,
     onChangeLanguage: (String) -> Unit,
     onCheckUpdates: () -> Unit,
     onEnableNotifications: () -> Unit
 ) {
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topInset = 0.dp
 
-    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topInset, bottom = bottomInset)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        PageTitle(stringResource(R.string.settings_title))
+        Spacer(Modifier.height(18.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(colors.surface)
-                        .hapticClickable { onBack() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("‹", color = colors.onSurface, fontSize = 27.sp)
-                }
-                Spacer(Modifier.width(13.dp))
-                Text(
-                    stringResource(R.string.settings_title),
-                    color = colors.onBackground,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.height(28.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(19.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.surface)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 15.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Text(
+                    stringResource(R.string.language_label),
+                    color = colors.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 17.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colors.surfaceVariant)
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        stringResource(R.string.language_label),
-                        color = colors.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                    LanguageOption(
+                        label = stringResource(R.string.language_system),
+                        selected = selectedLanguage == "system",
+                        onClick = { onChangeLanguage("system") }
                     )
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(colors.surfaceVariant)
-                            .padding(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LanguageOption(
-                            label = stringResource(R.string.language_system),
-                            selected = selectedLanguage == "system",
-                            onClick = { onChangeLanguage("system") }
-                        )
-                        LanguageOption(
-                            label = stringResource(R.string.language_chinese),
-                            selected = selectedLanguage == "zh",
-                            onClick = { onChangeLanguage("zh") }
-                        )
-                        LanguageOption(
-                            label = stringResource(R.string.language_english),
-                            selected = selectedLanguage == "en",
-                            onClick = { onChangeLanguage("en") }
-                        )
-                    }
+                    LanguageOption(
+                        label = stringResource(R.string.language_chinese),
+                        selected = selectedLanguage == "zh",
+                        onClick = { onChangeLanguage("zh") }
+                    )
+                    LanguageOption(
+                        label = stringResource(R.string.language_english),
+                        selected = selectedLanguage == "en",
+                        onClick = { onChangeLanguage("en") }
+                    )
                 }
             }
+        }
 
-            Spacer(Modifier.height(13.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(19.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.surface)
-            ) {
-                Column(modifier = Modifier.padding(15.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.update_section),
-                                color = colors.onSurface,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                stringResource(R.string.update_description),
-                                color = colors.onSurfaceVariant,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Button(
-                            onClick = {
-                                performTapHaptic(view)
-                                onCheckUpdates()
-                            },
-                            enabled = !isCheckingUpdates,
-                            shape = RoundedCornerShape(11.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
-                        ) {
-                            Text(
-                                stringResource(if (isCheckingUpdates) R.string.checking_update else R.string.check_update),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    if (updateStatusMessageResId != null) {
-                        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(13.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
+        ) {
+            Column(modifier = Modifier.padding(15.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(updateStatusMessageResId),
-                            color = colors.primary,
+                            stringResource(R.string.update_section),
+                            color = colors.onSurface,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.update_description),
+                            color = colors.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = {
+                            performTapHaptic(view)
+                            onCheckUpdates()
+                        },
+                        enabled = !isCheckingUpdates,
+                        shape = RoundedCornerShape(11.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            stringResource(if (isCheckingUpdates) R.string.checking_update else R.string.check_update),
                             fontSize = 11.sp
                         )
                     }
+                }
 
-                    Spacer(Modifier.height(14.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
-                    Spacer(Modifier.height(13.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.background_alerts),
-                                color = colors.onSurface,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                stringResource(R.string.background_alerts_description),
-                                color = colors.onSurfaceVariant,
-                                fontSize = 10.sp,
-                                lineHeight = 15.sp
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
+                if (updateStatusMessageResId != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        stringResource(updateStatusMessageResId),
+                        color = colors.primary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
+                Spacer(Modifier.height(13.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(if (notificationsEnabled) R.string.alerts_enabled else R.string.enable_alerts),
-                            color = colors.primary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable(enabled = !notificationsEnabled) {
-                                    performTapHaptic(view)
-                                    onEnableNotifications()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                            stringResource(R.string.background_alerts),
+                            color = colors.onSurface,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            stringResource(R.string.background_alerts_description),
+                            color = colors.onSurfaceVariant,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp
                         )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(if (notificationsEnabled) R.string.alerts_enabled else R.string.enable_alerts),
+                        color = colors.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(enabled = !notificationsEnabled) {
+                                performTapHaptic(view)
+                                onEnableNotifications()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                    )
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.version_label, BuildConfig.VERSION_NAME.substringBefore("-")),
-                color = colors.onSurfaceVariant,
-                fontSize = 11.sp,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
-            )
         }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.version_label, BuildConfig.VERSION_NAME.substringBefore("-")),
+            color = colors.onSurfaceVariant,
+            fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -1056,81 +1509,6 @@ private fun Waveform() {
 }
 
 @Composable
-private fun SettingCard(title: String, value: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
-    ) {
-        Column(modifier = Modifier.padding(13.dp)) {
-            Text(title, color = colors.onSurfaceVariant, fontSize = 10.sp)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                value,
-                color = colors.onSurface,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecordingFileRow(file: File, onShare: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.secondary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("♫", color = colors.secondary, fontSize = 20.sp)
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    file.name,
-                    color = colors.onSurface,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(file.lastModified()))}  ·  ${formatFileSize(file.length())}",
-                    color = colors.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
-            }
-            Text(
-                stringResource(R.string.share),
-                color = colors.primary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .hapticClickable(onClick = onShare)
-                    .padding(horizontal = 9.dp, vertical = 8.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun Modifier.hapticClickable(onClick: () -> Unit): Modifier {
     val view = LocalView.current
     return clickable {
@@ -1151,7 +1529,7 @@ private fun shareRecording(context: Context, file: File) {
             file
         )
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/mp4"
+            type = "audio/*"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -1170,6 +1548,13 @@ private fun formatDuration(totalSeconds: Int): String {
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
     return String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+}
+
+private fun formatDurationMillis(milliseconds: Int): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0) / 1000)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
 }
 
 private fun formatFileSize(bytes: Long): String {
