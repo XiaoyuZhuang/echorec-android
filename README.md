@@ -21,6 +21,20 @@ EchoRec is designed for people who want to save the sound currently playing on t
 - Runs as a foreground service while recording.
 - Shows recording duration and recent local recordings.
 - Shares saved recordings through Android's share sheet.
+- Provides subtle tap haptics on interactive controls.
+- Automatically follows the system light/dark appearance.
+- Supports Simplified Chinese and English, with System / 中文 / EN in one compact settings row.
+- Checks the repository's latest published GitHub Release once per day using WorkManager.
+- Uses bounded 5-second connection and read timeouts; failed checks are not retried until the next daily run.
+- Shows an in-app update dialog while EchoRec is open, or a notification when it is in the background (notification permission required).
+
+## Settings and updates
+
+The language defaults to the device language. Choose **System**, **中文**, or **EN** in Settings. Appearance always follows Android's system theme.
+
+The daily release check uses GitHub's `/releases/latest` endpoint. It compares the release tag with the installed app version. If an update is found, EchoRec asks whether to open the release page in the browser. Choosing not now dismisses that release; a newer release can still trigger a new reminder.
+
+Android does not allow an app to force an activity window over other apps in the background. When EchoRec is not visible, it stores the update and posts a notification if notification permission is enabled. If notifications are disabled, the pending update dialog appears the next time EchoRec is opened.
 
 ## Important compatibility notes
 
