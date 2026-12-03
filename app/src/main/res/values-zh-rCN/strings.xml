@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EchoRec 回声录</string>
+    <string name="recording_notification_channel">EchoRec 录音</string>
+    <string name="recording_notification_channel_desc">显示正在进行的内部音频录制</string>
+    <string name="recording_notification_title">EchoRec 正在录音</string>
+    <string name="recording_notification_text">仅采集设备播放的音频，不录制画面。</string>
+    <string name="stop">停止</string>
+
+    <string name="audio_permission_title">需要音频权限</string>
+    <string name="audio_permission_message">Android 系统要求使用音频权限，才能采集其他应用允许录制的播放声音。EchoRec 只采集设备内部播放声音，不会启动麦克风录音。</string>
+    <string name="cancel">取消</string>
+    <string name="continue_label">继续</string>
+    <string name="audio_permission_denied">需要音频权限才能采集设备播放声音。</string>
+    <string name="projection_permission_denied">未获得系统录制授权。</string>
+
+    <string name="home_eyebrow">AUDIO CAPTURE · SIMPLE &amp; LIGHT</string>
+    <string name="home_title">只录声音，\n不留画面。</string>
+    <string name="home_subtitle">正在播放的声音，轻轻一点就能保存。\n不录屏幕，不占用多余空间。</string>
+    <string name="source_title">录音来源</string>
+    <string name="source_internal">设备内部播放声音</string>
+    <string name="source_tag">内录模式</string>
+    <string name="status_recording">正在录音</string>
+    <string name="status_ready">准备就绪</string>
+    <string name="recording_duration">录音时长</string>
+    <string name="start_recording">点击开始录音</string>
+    <string name="stop_recording">点击停止录音</string>
+    <string name="save_format">保存格式</string>
+    <string name="recording_settings">录音设置</string>
+    <string name="lightweight_save">轻量化保存</string>
+    <string name="audio_format">音频格式</string>
+    <string name="audio_quality">音频质量</string>
+    <string name="quality_value">高品质 · 128 kbps</string>
+    <string name="recent_recordings">最近录音</string>
+    <string name="files_count">%1$d 个文件</string>
+    <string name="empty_recordings">录音完成后，文件会显示在这里</string>
+    <string name="local_only">音频仅保存在本机 · 录制前需要系统授权</string>
+    <string name="share">分享</string>
+    <string name="share_failed">无法分享该录音：%1$s</string>
+
+    <string name="settings">设置</string>
+    <string name="settings_title">设置</string>
+    <string name="language_label">语言 / Language</string>
+    <string name="language_system">系统</string>
+    <string name="language_chinese">中文</string>
+    <string name="language_english">EN</string>
+    <string name="update_section">版本更新</string>
+    <string name="update_description">每天自动检查一次 GitHub Releases</string>
+    <string name="check_update">立即检查</string>
+    <string name="checking_update">检查中…</string>
+    <string name="update_not_available">当前已是最新版本。</string>
+    <string name="update_no_release">仓库暂时还没有正式发布的版本。</string>
+    <string name="update_failed">暂时无法连接，自动检查会在下一周期继续。</string>
+    <string name="update_available">发现新版本</string>
+    <string name="update_message">发现新版本 %1$s，是否前往 GitHub 查看？</string>
+    <string name="update_yes">是，前往仓库</string>
+    <string name="update_no">否，暂不</string>
+    <string name="update_notification_title">EchoRec 有新版本</string>
+    <string name="update_notification_text">版本 %1$s 已发布，点击查看详情。</string>
+    <string name="background_alerts">后台更新提醒</string>
+    <string name="background_alerts_description">EchoRec 关闭时发现新版本，通过通知提醒你。</string>
+    <string name="enable_alerts">开启</string>
+    <string name="alerts_enabled">已开启</string>
+    <string name="version_label">当前版本 %1$s</string>
+    <string name="open_release_failed">无法打开版本发布页面。</string>
+
+    <string name="error_no_projection">没有获得系统录制授权。</string>
+    <string name="error_audio_source_unavailable">无法启动系统音频采集。</string>
+    <string name="error_audio_format_not_supported">设备不支持所需的音频采样格式。</string>
+    <string name="error_audio_recorder_init">系统音频采集器初始化失败。</string>
+    <string name="error_create_directory">无法创建录音保存目录。</string>
+    <string name="error_start_recording">启动录音失败。</string>
+    <string name="error_audio_recorder_unavailable">音频采集器不可用。</string>
+    <string name="error_audio_codec_unavailable">音频编码器不可用。</string>
+    <string name="error_audio_read">读取系统音频失败（%1$d）。</string>
+    <string name="error_no_audio">没有捕获到可录制的音频。请确认播放应用允许录制，并且当前正在播放声音。</string>
+    <string name="error_output_format_changed">编码器重复更改输出格式。</string>
+    <string name="error_audio_track">无法创建音频轨道。</string>
+</resources>
