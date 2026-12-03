@@ -1,11 +1,14 @@
 package com.echorec.app
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.projection.MediaProjectionManager
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Environment
 import android.widget.Toast
@@ -93,6 +96,40 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val audioPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                requestProjectionConsent()
+            } else {
+                Toast.makeText(this, "需要音频权限才能采集设备播放声音", Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private fun requestInternalAudioPermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestProjectionConsent()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("需要音频权限")
+            .setMessage(
+                "Android 系统要求使用录音权限才能读取其他应用允许捕获的播放音频。EchoRec 只采集设备内部播放声音，不会启动麦克风录音。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("继续") { _, _ ->
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            .show()
+    }
+
+    private fun requestProjectionConsent() {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projectionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(11, 16, 32)
@@ -100,10 +137,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             EchoRecTheme {
                 EchoRecScreen(
-                    onStartRecording = {
-                        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        projectionLauncher.launch(manager.createScreenCaptureIntent())
-                    },
+                    onStartRecording = { requestInternalAudioPermission() },
                     onStopRecording = {
                         startService(
                             Intent(this, AudioCaptureService::class.java).apply {
