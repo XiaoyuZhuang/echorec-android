@@ -15,7 +15,7 @@ EchoRec is designed for people who want to save the sound currently playing on t
 ## Features in this first build
 
 - Uses Android's MediaProjection consent flow to authorize playback capture.
-- Captures playback audio for the `USAGE_MEDIA` and `USAGE_GAME` categories.
+- Captures playback audio for the `USAGE_MEDIA`, `USAGE_GAME`, and `USAGE_UNKNOWN` categories.
 - Does not create a virtual display, video track, or video encoder.
 - Encodes captured PCM audio to AAC and saves it in an M4A container.
 - Runs as a foreground service while recording.
