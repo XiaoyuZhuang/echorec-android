@@ -94,12 +94,12 @@ class AudioCaptureService : Service() {
             @Suppress("DEPRECATION")
             val projectionData = startIntent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
             if (resultCode != Activity.RESULT_OK || projectionData == null) {
-                throw IllegalStateException("没有获得系统录制授权")
+                throw IllegalStateException(getString(R.string.error_no_projection))
             }
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, projectionData)
-                ?: throw IllegalStateException("无法启动系统音频采集")
+                ?: throw IllegalStateException(getString(R.string.error_audio_source_unavailable))
             projection?.registerCallback(projectionCallback, mainHandler)
 
             val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection!!)
@@ -119,7 +119,7 @@ class AudioCaptureService : Service() {
                 AudioFormat.CHANNEL_IN_STEREO,
                 AudioFormat.ENCODING_PCM_16BIT
             )
-            if (minBuffer <= 0) throw IllegalStateException("设备不支持所需的音频采样格式")
+            if (minBuffer <= 0) throw IllegalStateException(getString(R.string.error_audio_format_not_supported))
 
             audioRecord = AudioRecord.Builder()
                 .setAudioFormat(audioFormat)
@@ -128,7 +128,7 @@ class AudioCaptureService : Service() {
                 .build()
 
             if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-                throw IllegalStateException("系统音频采集器初始化失败")
+                throw IllegalStateException(getString(R.string.error_audio_recorder_init))
             }
 
             val directory = File(
@@ -136,7 +136,7 @@ class AudioCaptureService : Service() {
                 "EchoRec"
             )
             if (!directory.exists() && !directory.mkdirs()) {
-                throw IllegalStateException("无法创建录音保存目录")
+                throw IllegalStateException(getString(R.string.error_create_directory))
             }
 
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -163,7 +163,7 @@ class AudioCaptureService : Service() {
             sendStatus(recording = true, elapsedSeconds = 0)
             recordThread = Thread({ recordLoop() }, "EchoRec-AudioCapture").apply { start() }
         } catch (error: Exception) {
-            finishAfterError(error.message ?: "启动录音失败")
+            finishAfterError(error.message ?: getString(R.string.error_start_recording))
         }
     }
 
@@ -175,13 +175,13 @@ class AudioCaptureService : Service() {
         var failureMessage: String? = null
 
         try {
-            val recorder = audioRecord ?: throw IllegalStateException("音频采集器不可用")
-            val codec = encoder ?: throw IllegalStateException("音频编码器不可用")
+            val recorder = audioRecord ?: throw IllegalStateException(getString(R.string.error_audio_recorder_unavailable))
+            val codec = encoder ?: throw IllegalStateException(getString(R.string.error_audio_codec_unavailable))
 
             while (running) {
                 val read = recorder.read(pcmBuffer, 0, pcmBuffer.size, AudioRecord.READ_BLOCKING)
                 if (read < 0 && running) {
-                    throw IllegalStateException("读取系统音频失败（$read）")
+                    throw IllegalStateException(getString(R.string.error_audio_read, read))
                 }
                 if (read > 0) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
@@ -213,7 +213,7 @@ class AudioCaptureService : Service() {
             }
 
             if (totalPcmBytes == 0L) {
-                throw IllegalStateException("没有捕获到可录制的音频。请确认播放应用允许录制，并且当前正在播放声音。")
+                throw IllegalStateException(getString(R.string.error_no_audio))
             }
             val inputIndex = codec.dequeueInputBuffer(10_000)
             if (inputIndex >= 0) {
@@ -229,7 +229,7 @@ class AudioCaptureService : Service() {
             }
             drainEncoder(endOfStream = true)
         } catch (error: Exception) {
-            failureMessage = error.message ?: "录音过程中发生错误"
+            failureMessage = error.message ?: getString(R.string.error_start_recording)
         } finally {
             running = false
             finishResources()
@@ -261,10 +261,10 @@ class AudioCaptureService : Service() {
                     if (!endOfStream || idleCount++ > 20) return
                 }
                 outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    if (muxerStarted) throw IllegalStateException("编码器重复更改输出格式")
+                    if (muxerStarted) throw IllegalStateException(getString(R.string.error_output_format_changed))
                     val newFormat = codec.outputFormat
                     audioTrackIndex = muxer?.addTrack(newFormat) ?: -1
-                    if (audioTrackIndex < 0) throw IllegalStateException("无法创建音频轨道")
+                    if (audioTrackIndex < 0) throw IllegalStateException(getString(R.string.error_audio_track))
                     muxer?.start()
                     muxerStarted = true
                 }
@@ -348,10 +348,10 @@ class AudioCaptureService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "EchoRec 录音",
+            getString(R.string.recording_notification_channel),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "显示正在进行的内部音频录制"
+            description = getString(R.string.recording_notification_channel_desc)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -366,10 +366,10 @@ class AudioCaptureService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("EchoRec 正在录音")
-            .setContentText("仅采集设备播放的音频，不录制画面")
+            .setContentTitle(getString(R.string.recording_notification_title))
+            .setContentText(getString(R.string.recording_notification_text))
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "停止", stopPendingIntent).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.stop), stopPendingIntent).build())
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
