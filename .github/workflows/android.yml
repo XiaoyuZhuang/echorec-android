@@ -110,6 +110,8 @@ jobs:
             - Internal playback audio, microphone audio, or both
             - M4A (AAC-LC) and WAV (PCM) output
             - In-app playback with a seekable progress bar
+            - Real-time RMS silence trimming with adjustable threshold and tail
+            - Haptic feedback across common controls, with an in-app toggle
             - Four-tab interface and bilingual support
           files: ${{ steps.package.outputs.path }}
           draft: false

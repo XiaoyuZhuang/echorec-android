@@ -47,6 +47,17 @@
     <string name="current_recording_profile">Output: %1$s · %2$s</string>
     <string name="selected">Selected</string>
     <string name="select">Select</string>
+    <string name="silence_detection">Silence trimming</string>
+    <string name="silence_skip_enabled">Automatically skip silence</string>
+    <string name="silence_detection_description">Keep audible segments and skip extended quiet periods to reduce recording size.</string>
+    <string name="silence_threshold">Silence threshold</string>
+    <string name="silence_threshold_value">Current threshold: %1$d dBFS</string>
+    <string name="silence_threshold_description">Audio below this level is treated as silence. Lower values preserve quieter sounds.</string>
+    <string name="silence_tail">Keep audio after sound ends</string>
+    <string name="silence_preroll_note">About 0.4 seconds before detected sound is retained to help preserve the beginning of speech.</string>
+    <string name="silence_disabled_note">When disabled, all audio and silence are recorded without trimming.</string>
+    <string name="haptic_feedback">Haptic feedback</string>
+    <string name="haptic_feedback_description">Light feedback for buttons, tab changes, source selection and playback. Android system touch-feedback settings are still respected.</string>
     <string name="recent_recordings">Recent recordings</string>
     <string name="recent_recordings_description">%1$d recordings saved on this device</string>
     <string name="files_count">%1$d files</string>

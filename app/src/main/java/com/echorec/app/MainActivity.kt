@@ -58,6 +58,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -308,6 +309,9 @@ class MainActivity : AppCompatActivity() {
             putExtra(AudioCaptureService.EXTRA_CAPTURE_MICROPHONE, pendingCaptureMicrophone)
             putExtra(AudioCaptureService.EXTRA_AUDIO_FORMAT, options.audioFormat)
             putExtra(AudioCaptureService.EXTRA_BIT_RATE, options.bitRate)
+            putExtra(AudioCaptureService.EXTRA_SKIP_SILENCE, options.skipSilence)
+            putExtra(AudioCaptureService.EXTRA_SILENCE_THRESHOLD_DB, options.silenceThresholdDb)
+            putExtra(AudioCaptureService.EXTRA_SILENCE_TAIL_MS, options.silenceTailMs)
         }
         ContextCompat.startForegroundService(this, serviceIntent)
     }
@@ -437,6 +441,7 @@ private fun EchoRecApp(
     BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
 
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
     Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             AppTopBar()
@@ -459,28 +464,28 @@ private fun EchoRecApp(
             NavigationBar(containerColor = colors.surface) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
+                    onClick = { performTapHaptic(view); selectedTab = 0 },
                     icon = { Text("●", fontSize = 17.sp) },
                     label = { Text(stringResource(R.string.tab_record), fontSize = 10.sp) },
                     alwaysShowLabel = true
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    onClick = { performTapHaptic(view); selectedTab = 1 },
                     icon = { Text("⚙", fontSize = 17.sp) },
                     label = { Text(stringResource(R.string.tab_recording_settings), fontSize = 10.sp) },
                     alwaysShowLabel = true
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
+                    onClick = { performTapHaptic(view); selectedTab = 2 },
                     icon = { Text("♫", fontSize = 18.sp) },
                     label = { Text(stringResource(R.string.tab_recent), fontSize = 10.sp) },
                     alwaysShowLabel = true
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
+                    onClick = { performTapHaptic(view); selectedTab = 3 },
                     icon = { Text("☰", fontSize = 17.sp) },
                     label = { Text(stringResource(R.string.tab_settings), fontSize = 10.sp) },
                     alwaysShowLabel = true
@@ -793,11 +798,12 @@ private fun SourceOptionRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { performTapHaptic(view); onCheckedChange(!checked) }
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -823,10 +829,14 @@ private fun SourceOptionRow(
 @Composable
 private fun RecordingSettingsScreen() {
     val context = LocalContext.current
+    val view = LocalView.current
     val colors = MaterialTheme.colorScheme
     val initial = remember(context) { RecordingPreferences.load(context) }
     var audioFormat by remember { mutableStateOf(initial.audioFormat) }
     var bitRate by remember { mutableStateOf(initial.bitRate) }
+    var skipSilence by remember { mutableStateOf(initial.skipSilence) }
+    var silenceThresholdDb by remember { mutableStateOf(initial.silenceThresholdDb.toFloat()) }
+    var silenceTailMs by remember { mutableStateOf(initial.silenceTailMs) }
 
     Column(
         modifier = Modifier
@@ -911,6 +921,143 @@ private fun RecordingSettingsScreen() {
             )
         }
 
+        Spacer(Modifier.height(22.dp))
+        Text(
+            stringResource(R.string.silence_detection),
+            color = colors.onBackground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.silence_skip_enabled),
+                            color = colors.onSurface,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            stringResource(R.string.silence_detection_description),
+                            color = colors.onSurfaceVariant,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = skipSilence,
+                        onCheckedChange = { enabled ->
+                            performTapHaptic(view)
+                            skipSilence = enabled
+                            RecordingPreferences.saveSilenceOptions(
+                                context, enabled, silenceThresholdDb.toInt(), silenceTailMs
+                            )
+                        }
+                    )
+                }
+                if (skipSilence) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(R.string.silence_threshold),
+                        color = colors.onSurface,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.silence_threshold_description),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        stringResource(R.string.silence_threshold_value, silenceThresholdDb.toInt()),
+                        color = colors.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Slider(
+                        value = silenceThresholdDb,
+                        onValueChange = { silenceThresholdDb = it },
+                        onValueChangeFinished = {
+                            performTapHaptic(view)
+                            RecordingPreferences.saveSilenceOptions(
+                                context, skipSilence, silenceThresholdDb.toInt(), silenceTailMs
+                            )
+                        },
+                        valueRange = -60f..-15f,
+                        steps = 44
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.silence_tail),
+                        color = colors.onSurface,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(500, 1_000, 1_200, 2_000, 3_000).forEach { tail ->
+                            val label = when (tail) {
+                                500 -> "0.5s"
+                                1_000 -> "1s"
+                                1_200 -> "1.2s"
+                                2_000 -> "2s"
+                                else -> "3s"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        if (silenceTailMs == tail) colors.primary.copy(alpha = 0.14f)
+                                        else colors.surfaceVariant
+                                    )
+                                    .hapticClickable {
+                                        silenceTailMs = tail
+                                        RecordingPreferences.saveSilenceOptions(
+                                            context, skipSilence, silenceThresholdDb.toInt(), tail
+                                        )
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (silenceTailMs == tail) colors.primary else colors.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (silenceTailMs == tail) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.silence_preroll_note),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                } else {
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        stringResource(R.string.silence_disabled_note),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(20.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -951,7 +1098,7 @@ private fun FormatOptionCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .hapticClickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) colors.primary.copy(alpha = 0.10f) else colors.surface
@@ -982,7 +1129,7 @@ private fun QualityOptionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
-        modifier = modifier.clickable(enabled = enabled) { onClick() },
+        modifier = modifier.hapticClickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(13.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) colors.primary.copy(alpha = 0.13f) else colors.surfaceVariant
@@ -1166,6 +1313,7 @@ private fun RecordingPreviewPlayer(file: File) {
     var startWhenReady by remember(file) { mutableStateOf(false) }
     var playbackError by remember(file) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
 
     fun startPlayback() {
         if (player == null) {
@@ -1245,7 +1393,7 @@ private fun RecordingPreviewPlayer(file: File) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { startPlayback() },
+                onClick = { performTapHaptic(view); startPlayback() },
                 enabled = !playbackError,
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 7.dp)
@@ -1280,6 +1428,7 @@ private fun RecordingPreviewPlayer(file: File) {
                 positionMs = it.toInt()
             },
             onValueChangeFinished = {
+                performTapHaptic(view)
                 player?.seekTo(positionMs)
                 isSeeking = false
             },
@@ -1306,8 +1455,12 @@ private fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onEnableNotifications: () -> Unit
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     val colors = MaterialTheme.colorScheme
+    var hapticEnabled by remember(context) {
+        mutableStateOf(InteractionPreferences.isHapticEnabled(context))
+    }
     val topInset = 0.dp
 
     Column(
@@ -1359,6 +1512,45 @@ private fun SettingsScreen(
                         onClick = { onChangeLanguage("en") }
                     )
                 }
+            }
+        }
+
+        Spacer(Modifier.height(13.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 15.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.haptic_feedback),
+                        color = colors.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.haptic_feedback_description),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = hapticEnabled,
+                    onCheckedChange = { enabled ->
+                        performTapHaptic(view)
+                        hapticEnabled = enabled
+                        InteractionPreferences.saveHapticEnabled(context, enabled)
+                    }
+                )
             }
         }
 
@@ -1509,16 +1701,22 @@ private fun Waveform() {
 }
 
 @Composable
-private fun Modifier.hapticClickable(onClick: () -> Unit): Modifier {
+private fun Modifier.hapticClickable(
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier {
     val view = LocalView.current
-    return clickable {
+    return clickable(enabled = enabled) {
         performTapHaptic(view)
         onClick()
     }
 }
 
 private fun performTapHaptic(view: View) {
-    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    if (InteractionPreferences.isHapticEnabled(view.context)) {
+        // No override flags: Android's system-wide touch-feedback preference is respected.
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
 }
 
 private fun shareRecording(context: Context, file: File) {

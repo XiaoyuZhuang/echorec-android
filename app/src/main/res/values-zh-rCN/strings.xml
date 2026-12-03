@@ -47,6 +47,17 @@
     <string name="current_recording_profile">当前输出：%1$s · %2$s</string>
     <string name="selected">已选择</string>
     <string name="select">选择</string>
+    <string name="silence_detection">静音自动剔除</string>
+    <string name="silence_skip_enabled">录音时自动跳过静音</string>
+    <string name="silence_detection_description">只保存有明显声音的片段，自动跳过长时间静音，减小录音文件体积。</string>
+    <string name="silence_threshold">静音判断阈值</string>
+    <string name="silence_threshold_value">当前阈值：%1$d dBFS</string>
+    <string name="silence_threshold_description">低于此音量的声音会被视为静音。阈值越低，越容易保留轻声。</string>
+    <string name="silence_tail">声音结束后保留</string>
+    <string name="silence_preroll_note">声音开始前自动保留约 0.4 秒，减少漏掉讲话开头的风险。</string>
+    <string name="silence_disabled_note">关闭后将完整录制所有声音和静音。</string>
+    <string name="haptic_feedback">触感反馈</string>
+    <string name="haptic_feedback_description">点击按钮、切换页面、选择音源和试听时提供轻微震动，并遵循手机系统的触感设置。</string>
     <string name="recent_recordings">最近录音</string>
     <string name="recent_recordings_description">本机共保存 %1$d 条录音</string>
     <string name="files_count">%1$d 个文件</string>

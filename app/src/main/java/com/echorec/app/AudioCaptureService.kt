@@ -51,6 +51,9 @@ class AudioCaptureService : Service() {
         const val EXTRA_CAPTURE_MICROPHONE = "capture_microphone"
         const val EXTRA_AUDIO_FORMAT = "audio_format"
         const val EXTRA_BIT_RATE = "bit_rate"
+        const val EXTRA_SKIP_SILENCE = "skip_silence"
+        const val EXTRA_SILENCE_THRESHOLD_DB = "silence_threshold_db"
+        const val EXTRA_SILENCE_TAIL_MS = "silence_tail_ms"
 
         private const val CHANNEL_ID = "echorec_recording"
         private const val NOTIFICATION_ID = 4101
@@ -68,6 +71,9 @@ class AudioCaptureService : Service() {
     private var captureMicrophone = false
     private var audioFormat = FORMAT_M4A
     private var bitRate = DEFAULT_BIT_RATE
+    private var skipSilence = true
+    private var silenceThresholdDb = -30
+    private var silenceTailMs = 1_200
 
     private var projection: MediaProjection? = null
     private var internalAudioRecord: AudioRecord? = null
@@ -114,6 +120,11 @@ class AudioCaptureService : Service() {
             if (audioFormat != FORMAT_WAV) audioFormat = FORMAT_M4A
             bitRate = startIntent.getIntExtra(EXTRA_BIT_RATE, DEFAULT_BIT_RATE)
                 .coerceIn(64_000, 320_000)
+            skipSilence = startIntent.getBooleanExtra(EXTRA_SKIP_SILENCE, true)
+            silenceThresholdDb = startIntent.getIntExtra(EXTRA_SILENCE_THRESHOLD_DB, -30)
+                .coerceIn(-60, -15)
+            silenceTailMs = startIntent.getIntExtra(EXTRA_SILENCE_TAIL_MS, 1_200)
+                .coerceIn(0, 5_000)
 
             if (!captureInternal && !captureMicrophone) {
                 throw IllegalStateException(getString(R.string.source_none_selected))
@@ -241,6 +252,21 @@ class AudioCaptureService : Service() {
         var lastStatusAt = SystemClock.elapsedRealtime()
         val startedAt = SystemClock.elapsedRealtime()
         var failureMessage: String? = null
+        val silenceGate = SilenceGate(
+            enabled = skipSilence,
+            thresholdDb = silenceThresholdDb,
+            tailMs = silenceTailMs
+        ) { retainedPcm, retainedSize ->
+            if (audioFormat == FORMAT_WAV) {
+                val stream = wavOutputStream
+                    ?: throw IllegalStateException(getString(R.string.error_start_recording))
+                stream.write(retainedPcm, 0, retainedSize)
+                totalPcmBytes += retainedSize
+            } else {
+                val encodedInputBytes = encodePcmBlock(retainedPcm, retainedSize, totalPcmBytes)
+                totalPcmBytes += encodedInputBytes
+            }
+        }
 
         try {
             while (running) {
@@ -250,13 +276,7 @@ class AudioCaptureService : Service() {
                     continue
                 }
 
-                if (audioFormat == FORMAT_WAV) {
-                    wavOutputStream?.write(outputBuffer, 0, pcmSize)
-                    totalPcmBytes += pcmSize
-                } else {
-                    val encodedInputBytes = encodePcmBlock(outputBuffer, pcmSize, totalPcmBytes)
-                    totalPcmBytes += encodedInputBytes
-                }
+                silenceGate.process(outputBuffer, pcmSize)
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastStatusAt >= 1_000) {
@@ -268,6 +288,7 @@ class AudioCaptureService : Service() {
                 }
             }
 
+            silenceGate.finish()
             if (totalPcmBytes == 0L) {
                 throw IllegalStateException(getString(R.string.error_no_audio))
             }
