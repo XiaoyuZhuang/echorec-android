@@ -5,7 +5,7 @@
   <p><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
   <p>
     <a href="https://github.com/XiaoyuZhuang/echorec-android/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoyuZhuang/echorec-android?display_name=tag&logo=github" alt="最新版本"></a>
-    <a href="https://img.shields.io/github/actions/workflow/status/XiaoyuZhuang/echorec-android/android.yml?branch=main&label=build&logo=githubactions"><img src="https://img.shields.io/github/actions/workflow/status/XiaoyuZhuang/echorec-android/android.yml?branch=main&label=build&logo=githubactions" alt="Main 构建状态"></a>
+    <a href="https://github.com/XiaoyuZhuang/echorec-android/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/XiaoyuZhuang/echorec-android/android.yml?branch=main&label=build&logo=githubactions" alt="Main 构建状态"></a>
     <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10+">
     <img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
     <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
