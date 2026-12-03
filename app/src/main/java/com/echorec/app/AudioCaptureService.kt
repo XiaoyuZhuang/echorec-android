@@ -171,6 +171,7 @@ class AudioCaptureService : Service() {
         var totalPcmBytes = 0L
         var lastStatusAt = SystemClock.elapsedRealtime()
         val startedAt = SystemClock.elapsedRealtime()
+        var failureMessage: String? = null
 
         try {
             val recorder = audioRecord ?: throw IllegalStateException("音频采集器不可用")
@@ -178,6 +179,9 @@ class AudioCaptureService : Service() {
 
             while (running) {
                 val read = recorder.read(pcmBuffer, 0, pcmBuffer.size, AudioRecord.READ_BLOCKING)
+                if (read < 0 && running) {
+                    throw IllegalStateException("读取系统音频失败（$read）")
+                }
                 if (read > 0) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
@@ -207,6 +211,9 @@ class AudioCaptureService : Service() {
                 }
             }
 
+            if (totalPcmBytes == 0L) {
+                throw IllegalStateException("没有捕获到可录制的音频。请确认播放应用允许录制，并且当前正在播放声音。")
+            }
             val inputIndex = codec.dequeueInputBuffer(10_000)
             if (inputIndex >= 0) {
                 val frames = totalPcmBytes / (CHANNELS * 2)
@@ -221,13 +228,17 @@ class AudioCaptureService : Service() {
             }
             drainEncoder(endOfStream = true)
         } catch (error: Exception) {
-            if (running) sendStatus(recording = false, error = error.message ?: "录音过程中发生错误")
+            failureMessage = error.message ?: "录音过程中发生错误"
         } finally {
             running = false
             finishResources()
+            if (outputFile?.exists() == true && outputFile?.length() == 0L) {
+                outputFile?.delete()
+            }
             sendStatus(
                 recording = false,
                 elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1_000L).toInt(),
+                error = failureMessage,
                 filePath = outputFile?.takeIf { it.exists() && it.length() > 0L }?.absolutePath
             )
             mainHandler.post {
